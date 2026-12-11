@@ -389,9 +389,39 @@ const SHA_FIELDS = [
   ['seats','乗車定員','text'], ['model','型式','text'], ['chassis','車台番号','text'],
   ['shaken','車検の満了日','date'], ['jibai','自賠責の満了日','date'],
   ['hoken','任意保険の満了日','date'], ['hokenCo','保険会社','text'], ['hokenNo','証券番号','text'],
-  ['buy','購入・リース開始日','date'], ['memo','備考','text'],
+  ['buy','購入・リース開始日','date'], ['lease','リース満了日','date'],
+  ['taxMonth','自動車税の納付月（1〜12。空なら5月末）','text'], ['memo','備考','text'],
 ];
 const SHA_LIMITS = [['shaken','車検'],['jibai','自賠責'],['hoken','任意保険']];
+
+/* ---- 期限の種類の追加（リース満了・自動車税）と、お知らせを出す日数 ----
+   ・リース満了日：入っている車だけ、期限に加わります
+   ・自動車税：「所有区分」が自己所有、または「自動車税納付月」が入っている車だけ。月末を期限の目安にします（空なら5月末）
+     ※納付したかどうかは分からないので、過ぎた分は「過去」と表示し、超過扱いにはしません
+   ・お知らせ日数：この日数以内に入ると、一覧の注意・バッジの数に入ります（⚙で変えられます） */
+const SHA_WARN_DEF = {shaken:90, jibai:90, hoken:90, lease:90, tax:30, next:14};
+const SHA_WARN_LABEL = {shaken:'車検', jibai:'自賠責', hoken:'任意保険', lease:'リース満了', tax:'自動車税', next:'次回点検'};
+function shaWarn(){
+  let o={}; try{ o=JSON.parse(localStorage.getItem('aiosShaWarnV1')||'{}')||{}; }catch(e){}
+  const r={}; for(const k in SHA_WARN_DEF){ const n=Number(o[k]); r[k]=(Number.isFinite(n)&&n>=1&&n<=365)?Math.round(n):SHA_WARN_DEF[k]; }
+  return r;
+}
+function shaTaxOn(v){ return !!(v && (String(v.taxMonth==null?'':v.taxMonth).trim() || /自己/.test(String(v.own==null?'':v.own)))); }
+function shaTaxMonth(v){ const n=parseInt(String(v.taxMonth==null?'':v.taxMonth).replace(/[^0-9]/g,''),10); return (n>=1&&n<=12)?n:5; }
+function shaTaxYmd(v,y){ const m=shaTaxMonth(v), d=new Date(y,m,0).getDate(); return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
+function shaTaxNext(v){
+  if(!shaTaxOn(v)) return '';
+  const y=new Date().getFullYear(), a=shaTaxYmd(v,y);
+  return shaDays(a)>=0 ? a : shaTaxYmd(v,y+1);
+}
+function shaIsYmd(x){ return /^\d{4}-\d{2}-\d{2}$/.test(String(x||'')); }
+function shaLimitDate(v,k){ return k==='tax' ? shaTaxNext(v) : v[k]; }
+function shaLimitsFor(v){
+  const L=SHA_LIMITS.slice();
+  if(v && shaIsYmd(v.lease)) L.push(['lease','リース満了']);
+  if(shaTaxNext(v)) L.push(['tax','自動車税']);
+  return L;
+}
 
 function shaDays(ymd){                                   // 満了日までの残り日数
   if(!ymd) return null;
@@ -399,11 +429,12 @@ function shaDays(ymd){                                   // 満了日までの�
   const t = new Date(); t.setHours(0,0,0,0);
   return Math.round((d - t)/86400000);
 }
-function shaBadge(days){
+function shaBadge(days, k){
+  const W = k ? shaWarn()[k] : 90;
   if(days===null) return {cls:'', txt:'未登録', color:'#9aa38c'};
   if(days < 0)   return {cls:'ng', txt:`${-days}日超過`, color:'#d0503f'};
-  if(days <= 30) return {cls:'ng', txt:`あと${days}日`,  color:'#d0503f'};
-  if(days <= 90) return {cls:'warn', txt:`あと${days}日`, color:'#c99a2e'};
+  if(days <= Math.min(30,W)) return {cls:'ng', txt:`あと${days}日`,  color:'#d0503f'};
+  if(days <= W) return {cls:'warn', txt:`あと${days}日`, color:'#c99a2e'};
   return {cls:'ok', txt:`あと${days}日`, color:'#3a9d5d'};
 }
 function shaFmt(ymd){
@@ -504,7 +535,7 @@ function shaParse(wb){
       no, name:nm, chassis:g(c.chassis), model:g(c.model),
       kind:[g(c.kind), c.kind2!==c.kind?g(c.kind2):''].filter(Boolean).join('・'),
       seats:g(c.seats), belong:g(c.belong), staff:g(c.staff), place:g(c.place),
-      shaken:g(c.shaken), jibai:g(c.jibai), hoken:g(c.hoken),
+      shaken:g(c.shaken), jibai:g(c.jibai), hoken:g(c.hoken), lease:g(c.lease),
       hokenCo:g(c.hokenCo), hokenNo:g(c.hokenNo), buy:g(c.buy), memo,
     });
   }
@@ -657,14 +688,14 @@ const SHA_OUT_COLS = [
 ];
 function shaOutRows(list){
   return list.map((v,i)=>{
-    let st='', worst=null;
-    for(const [k,label] of SHA_LIMITS){
-      const d=shaDays(v[k]); if(d===null) continue;
-      if(worst===null || d<worst.d) worst={d,label};
+    let st='', worst=null; const W=shaWarn();
+    for(const [k,label] of shaLimitsFor(v)){
+      const d=shaDays(shaLimitDate(v,k)); if(d===null) continue;
+      if(worst===null || d<worst.d) worst={d,label,k};
     }
-    if(worst) st = worst.d<0 ? `${worst.label} ${-worst.d}日超過` : worst.d<=90 ? `${worst.label} あと${worst.d}日` : '期限まで余裕あり';
+    if(worst) st = worst.d<0 ? `${worst.label} ${-worst.d}日超過` : worst.d<=W[worst.k] ? `${worst.label} あと${worst.d}日` : '期限まで余裕あり';
     const f=k=>{ const x=String(v[k]==null?'':v[k]).trim(); return /^\d{4}-\d{2}-\d{2}$/.test(x) ? x.replace(/-/g,'/') : x; };
-    return { over: !!(worst && worst.d<0), soon: !!(worst && worst.d>=0 && worst.d<=90),
+    return { over: !!(worst && worst.d<0), soon: !!(worst && worst.d>=0 && worst.d<=W[worst.k]),
       cells:[String(i+1), f('name'), f('no'), f('belong'), f('staff'), f('shaken'), f('jibai'), f('hoken'),
              f('hokenCo'), f('hokenNo'), st, f('memo')] };
   });
@@ -968,19 +999,32 @@ const SHA_APPS = [
   {k:'cal',    n:'期限カレンダー', ic:'📅'},
   {k:'link',   n:'連携',         ic:'⚙'},
 ];
+// お知らせ日数以内（過ぎたものも含む）の件数。画面のバッジ・アプリのアイコンのバッジ・タブの題名に使います
+function shaAlertCount(){
+  const W=shaWarn(); let lim=0, red=false;
+  shaCars().forEach(v=>shaLimitsFor(v).forEach(([k])=>{ const d=shaDays(shaLimitDate(v,k)); if(d!==null && d<=W[k]){ lim++; if(d<=30) red=true; } }));
+  const rep=shaRecs('aiosShaRepairV1').filter(r=>{ const d=shaDays(r.next); return d!==null && d<=W.next; }).length;
+  return {lim, rep, red, total:lim+rep};
+}
+function shaAppBadge(){
+  try{
+    const n=shaAlertCount().total;
+    if(n>0 && navigator.setAppBadge) navigator.setAppBadge(n).catch(()=>{});
+    else if(navigator.clearAppBadge) navigator.clearAppBadge().catch(()=>{});
+    document.title = (n>0?`(${n}) `:'') + '車両｜おりーぶ庵';
+  }catch(e){}
+}
 function shaBadges(){
-  const cars=shaCars(); let lim=0;
-  cars.forEach(v=>SHA_LIMITS.forEach(([k])=>{ const d=shaDays(v[k]); if(d!==null && d<=30) lim++; }));
-  const rep=shaRecs('aiosShaRepairV1').filter(r=>{ const d=shaDays(r.next); return d!==null && d<=14; }).length;
+  const cars=shaCars(); const A=shaAlertCount(), lim=A.lim, rep=A.rep;
   const photos=cars.reduce((n,v)=>n+(v.photos||[]).length,0);
-  return {list:cars.length?{t:cars.length+'台', red:false}:null, cal:lim?{t:String(lim), red:true}:null,
+  return {list:cars.length?{t:cars.length+'台', red:false}:null, cal:lim?{t:String(lim), red:A.red}:null,
           repair:rep?{t:String(rep), red:true}:null, album:photos?{t:String(photos), red:false}:null, log:null};
 }
 function shaFolder(){
   const b=document.getElementById('shaBody'); if(!b) return;
   shaSetHash('');
   if(sharyouData) shaPersist();                 // 内部番号のない車に番号を付けておく
-  const bd=shaBadges();
+  const bd=shaBadges(); shaAppBadge();
   b.innerHTML = `<div class="shaApps">${SHA_APPS.map(a=>{
       const x=bd[a.k];
       return `<button class="shaApp" data-app="${a.k}" aria-label="${a.n}${x?'（'+x.t+'）':''}">
@@ -1202,10 +1246,14 @@ function shaLightbox(list, i){
 }
 
 /* ---- 期限カレンダー ---- */
-const SHA_EV_COLOR = {車検:'#155AA0', 自賠責:'#6B21A8', 任意保険:'#166534', 次回点検:'#92400E'};
-function shaEvents(){
-  const ev=[];
-  shaCars().forEach((v,vi)=>SHA_LIMITS.forEach(([k,label])=>{ if(v[k]) ev.push({date:v[k], kind:label, car:shaCarLabel(v), vi}); }));
+const SHA_EV_COLOR = {車検:'#155AA0', 自賠責:'#6B21A8', 任意保険:'#166534', 次回点検:'#92400E', リース満了:'#0E7490', 自動車税:'#475569'};
+function shaEvents(y){
+  const ev=[]; y = y || new Date().getFullYear();
+  shaCars().forEach((v,vi)=>{
+    SHA_LIMITS.forEach(([k,label])=>{ if(v[k]) ev.push({date:v[k], kind:label, car:shaCarLabel(v), vi}); });
+    if(shaIsYmd(v.lease)) ev.push({date:v.lease, kind:'リース満了', car:shaCarLabel(v), vi});
+    if(shaTaxOn(v)) [y-1,y,y+1].forEach(yy=>ev.push({date:shaTaxYmd(v,yy), kind:'自動車税', car:shaCarLabel(v), vi}));
+  });
   shaRecs('aiosShaRepairV1').forEach(r=>{ if(r.next) ev.push({date:r.next, kind:'次回点検', car:shaRecCar(r), what:r.kind, rid:r.id}); });
   return ev.sort((a,c)=>String(a.date).localeCompare(String(c.date)));
 }
@@ -1213,22 +1261,22 @@ function shaCalRender(ym){
   const b=document.getElementById('shaBody');
   const now=new Date(); let y=now.getFullYear(), m=now.getMonth();
   if(ym){ y=+ym.slice(0,4); m=+ym.slice(5,7)-1; }
-  const ev=shaEvents(), today=shaToday();
+  const ev=shaEvents(y), today=shaToday();
   const pad=n=>String(n).padStart(2,'0'), key=`${y}-${pad(m+1)}`;
   const first=new Date(y,m,1), start=new Date(y,m,1-first.getDay());
-  const over=ev.filter(e=>{ const d=shaDays(e.date); return d!==null && d<0; });
+  const over=ev.filter(e=>{ const d=shaDays(e.date); return d!==null && d<0 && e.kind!=='自動車税'; });
   const cells=[];
   for(let i=0;i<42;i++){
     const d=new Date(start.getFullYear(), start.getMonth(), start.getDate()+i);
     const ymd=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
     const es=ev.filter(e=>e.date===ymd);
     cells.push(`<div class="d${d.getMonth()!==m?' o':''}${ymd===today?' t':''}"><div>${d.getDate()}</div>${es.map(e=>
-      `<span class="ev" style="background:${shaDays(e.date)<0?'#B42318':SHA_EV_COLOR[e.kind]}" title="${hkEsc(e.car+' '+e.kind)}">${hkEsc(e.kind)} ${hkEsc(e.car)}</span>`).join('')}</div>`);
+      `<span class="ev" style="background:${(shaDays(e.date)<0 && e.kind!=='自動車税')?'#B42318':SHA_EV_COLOR[e.kind]}" title="${hkEsc(e.car+' '+e.kind)}">${hkEsc(e.kind)} ${hkEsc(e.car)}</span>`).join('')}</div>`);
     if(i>=34 && d.getMonth()!==m && d.getDay()===6) break;
   }
   const month=ev.filter(e=>e.date.slice(0,7)===key);
   const prev=new Date(y,m-1,1), next=new Date(y,m+1,1);
-  const li=e=>{ const d=shaDays(e.date), bg=shaBadge(d);
+  const li=e=>{ const d=shaDays(e.date), bg=(e.kind==='自動車税' && d!==null && d<0) ? {txt:'過去', color:'#9aa38c'} : shaBadge(d, {車検:'shaken',自賠責:'jibai',任意保険:'hoken',次回点検:'next',リース満了:'lease',自動車税:'tax'}[e.kind]);
     return `<div style="display:flex; gap:8px; align-items:center; padding:7px 0; border-top:1px solid var(--line); flex-wrap:wrap">
       <b style="min-width:110px">${hkEsc(shaFmt(e.date))}</b>
       <span style="font-size:11.5px; color:#fff; background:${SHA_EV_COLOR[e.kind]}; border-radius:999px; padding:2px 9px">${hkEsc(e.kind)}</span>
@@ -1274,6 +1322,7 @@ async function shaGasRefresh(g){
   const j=await shaGasCall({op:'get'}, g);
   localStorage.setItem('aiosShaGasCacheV1', JSON.stringify({cars:j.cars, logs:j.logs, repairs:j.repairs, at:j.at||new Date().toISOString()}));
   sharyouData = shaRead();
+  shaAppBadge();
   return j;
 }
 function shaPhotoMap(){ try{ return JSON.parse(localStorage.getItem('aiosShaPhotoMapV1')||'{}')||{}; }catch(e){ return {}; } }
@@ -1281,7 +1330,8 @@ function shaPhotoMapSave(m){ localStorage.setItem('aiosShaPhotoMapV1', JSON.stri
 const SHA_G_MAP = [['no',['ナンバー','登録番号']],['belong',['使用拠点','所属']],['kind',['主な用途','用途']],['seats',['乗車定員']],
   ['shaken',['車検満了日']],['jibai',['自賠責満了日']],['hoken',['任意保険満了日']],['hokenCo',['任意保険会社','保険会社']],
   ['hokenNo',['任意保険証券番号','証券番号']],['buy',['購入日取得日','購入日']],['place',['駐車場所','保管場所']],
-  ['staff',['鍵管理者','担当者']],['chassis',['車台番号']],['model',['型式']],['memo',['備考']]];
+  ['staff',['鍵管理者','担当者']],['chassis',['車台番号']],['model',['型式']],['memo',['備考']],
+  ['lease',['リース満了日']],['taxMonth',['自動車税納付月']],['own',['所有区分']]];
 const SHA_G_DATE = /満了日|購入日|予定日|^日付$/;
 function shaFromSheet(t){
   if(!t || !t.rows) return [];
@@ -1417,8 +1467,26 @@ function shaLinkRender(msg, draft){
       <button class="wpBtn primary" id="shaGGo">🔗 ${on?'つなぎ直す':'つなぐ'}</button>
       ${on?'<button class="wpBtn" id="shaGNow">🔄 読み直す</button><button class="wpBtn" id="shaGOff">解除</button>':''}
     </div>
-    ${on&&c?`<div style="font-size:13px; color:var(--sub)">✅ つながっています（最後に読み込み：${hkEsc(new Date(c.at).toLocaleString('ja-JP'))}）</div>`:''}`;
+    ${on&&c?`<div style="font-size:13px; color:var(--sub)">✅ つながっています（最後に読み込み：${hkEsc(new Date(c.at).toLocaleString('ja-JP'))}）</div>`:''}
+    <div style="margin-top:18px; border-top:1px solid var(--line); padding-top:12px">
+      <b style="font-size:14px">🔔 期限のお知らせ日数</b>
+      <div style="font-size:12px; color:var(--sub); margin:4px 0 8px">この日数以内になると、一覧の注意とバッジの数に入ります（この端末だけの設定です）。</div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px">
+        ${Object.keys(SHA_WARN_DEF).map(k=>`<label style="font-size:12px; color:var(--title)">${SHA_WARN_LABEL[k]}（日前）
+          <input type="number" min="1" max="365" inputmode="numeric" data-warn="${k}" value="${shaWarn()[k]}" style="width:100%; padding:8px; border:1px solid #cfd6de; border-radius:8px; font-size:16px; box-sizing:border-box"></label>`).join('')}
+      </div>
+      <div class="calBar" style="margin-top:10px"><button class="wpBtn primary" id="shaWarnSave">保存</button><button class="wpBtn" id="shaWarnReset">もとにもどす</button></div>
+    </div>`;
   shaFoldBind();
+  document.getElementById('shaWarnSave').addEventListener('click',()=>{
+    const o={}; b.querySelectorAll('[data-warn]').forEach(x=>{ const n=Number(x.value); if(Number.isFinite(n)&&n>=1&&n<=365) o[x.dataset.warn]=Math.round(n); });
+    try{ localStorage.setItem('aiosShaWarnV1', JSON.stringify(o)); }catch(e){}
+    shaAppBadge(); shaLinkRender('✅ お知らせ日数を保存しました。');
+  });
+  document.getElementById('shaWarnReset').addEventListener('click',()=>{
+    try{ localStorage.removeItem('aiosShaWarnV1'); }catch(e){}
+    shaAppBadge(); shaLinkRender('✅ もとの日数にもどしました。');
+  });
   document.getElementById('shaGGo').addEventListener('click', async ()=>{
     const url=document.getElementById('shaGUrl').value.trim(), key=document.getElementById('shaGKey').value.trim();
     if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){ shaLinkRender('⚠ URLは https://script.google.com/ から始まるものを入れてください。', {url,key}); return; }
@@ -1454,22 +1522,23 @@ function shaLinkRender(msg, draft){
 function shaRenderList(){
   const b=document.getElementById('shaBody');
   const list=sharyouData||[];
-  const soonest = v => Math.min(...SHA_LIMITS.map(([k])=>{
-    const d=shaDays(v[k]); return d===null? 99999 : d;
+  const W=shaWarn(); shaAppBadge();
+  const soonest = v => Math.min(...shaLimitsFor(v).map(([k])=>{
+    const d=shaDays(shaLimitDate(v,k)); return d===null? 99999 : d;
   }));
   const sorted = list.slice().sort((a,c)=> soonest(a)-soonest(c));
   const alerts = [];
-  for(const v of list) for(const [k,label] of SHA_LIMITS){
-    const d=shaDays(v[k]);
-    if(d!==null && d<=90) alerts.push({v,label,d});
+  for(const v of list) for(const [k,label] of shaLimitsFor(v)){
+    const d=shaDays(shaLimitDate(v,k));
+    if(d!==null && d<=W[k]) alerts.push({v,label,d});
   }
   alerts.sort((a,c)=>a.d-c.d);
   const row = (v)=>{
-    const cells = SHA_LIMITS.map(([k,label])=>{
-      const d=shaDays(v[k]), bg=shaBadge(d);
+    const cells = shaLimitsFor(v).map(([k,label])=>{
+      const dt=shaLimitDate(v,k), d=shaDays(dt), bg=shaBadge(d,k);
       return `<div style="flex:1; min-width:118px">
         <div style="font-size:10px; color:#7a8b80">${label}</div>
-        <div style="font-size:12px">${shaFmt(v[k])}</div>
+        <div style="font-size:12px">${shaFmt(dt)}</div>
         <span style="display:inline-block; font-size:10px; color:#fff; background:${bg.color}; border-radius:999px; padding:1px 8px; margin-top:2px">${bg.txt}</span>
       </div>`;
     }).join('');
@@ -1501,9 +1570,9 @@ function shaRenderList(){
       <input type="file" id="shaFile" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12" hidden>
     </div>
     ${alerts.length ? `<div class="wpNote" style="background:#fdf3f3; border-color:#e6b3ab; margin-bottom:10px">
-        ⚠ <b>期限が近い車両（90日以内）</b><br>${alerts.map(a=>
+        ⚠ <b>期限が近い車両（お知らせ日数以内）</b><br>${alerts.map(a=>
           `${hkEsc(a.v.name||a.v.no)}：${a.label} ${a.d<0?`<b style="color:#d0503f">${-a.d}日超過</b>`:`あと<b>${a.d}日</b>`}`).join('<br>')}</div>`
-      : (list.length?`<div class="wpNote" style="background:#eef7f0">✅ 90日以内に期限が来る車両はありません。</div>`:'')}
+      : (list.length?`<div class="wpNote" style="background:#eef7f0">✅ お知らせ日数以内に期限が来る車両はありません。</div>`:'')}
     <div class="wpNote" style="margin-bottom:8px">登録車両：<b>${list.length}台</b>（期限の近い順）</div>
     ${sorted.length ? sorted.map(row).join('') : `<div class="wpNote">まだ車両が登録されていません。「＋ 車両を追加」から登録してください。
       ${shaGasOn()?'':`<div style="margin-top:10px"><button class="wpBtn primary" id="shaToLink">🔗 車両管理表とつなぐ</button></div>`}</div>`}`;
@@ -1574,15 +1643,15 @@ function shaRenderDetail(idx){
   const b=document.getElementById('shaBody');
   const v=(sharyouData||[])[idx];
   if(!v){ shaRenderList(); return; }
-  const lim = SHA_LIMITS.map(([k,label])=>{
-    const d=shaDays(v[k]), bg=shaBadge(d);
+  const lim = shaLimitsFor(v).map(([k,label])=>{
+    const dt=shaLimitDate(v,k), d=shaDays(dt), bg=shaBadge(d,k);
     return `<div style="flex:1; min-width:150px; border:1px solid var(--line); border-radius:10px; padding:9px 11px; background:#fff">
-      <div style="font-size:11px; color:#7a8b80">${label}の満了日</div>
-      <div style="font-size:14px; font-weight:700; color:#1f3a28">${shaFmt(v[k])}</div>
+      <div style="font-size:11px; color:#7a8b80">${k==='tax'?'自動車税の納期限（月末の目安）':label+'の満了日'}</div>
+      <div style="font-size:14px; font-weight:700; color:#1f3a28">${shaFmt(dt)}</div>
       <span style="display:inline-block; font-size:10.5px; color:#fff; background:${bg.color}; border-radius:999px; padding:1px 9px; margin-top:3px">${bg.txt}</span>
     </div>`;
   }).join('');
-  const LIMIT_KEYS = SHA_LIMITS.map(x=>x[0]);
+  const LIMIT_KEYS = SHA_LIMITS.map(x=>x[0]).concat(['lease']);
   const rows = v._h ? shaGDetailRows(v) : SHA_FIELDS.filter(([k])=>!LIMIT_KEYS.includes(k)).map(([k,label])=>{
     const val=String(v[k]==null?'':v[k]).trim();
     const show = /^\d{4}-\d{2}-\d{2}$/.test(val) ? shaFmt(val) : (val || '—');
