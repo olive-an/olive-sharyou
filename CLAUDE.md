@@ -90,4 +90,7 @@
   - 同じ olive-an.github.io の下なので、ブラウザの保存領域（localStorage・IndexedDB）はAI-OSと共通
   - 共通で使っているキー：aiosShaGasV1（連携の設定）／aiosShaGasCacheV1（最後に読んだ内容）／
     aiosShaPhotoMapV1（写真と車の対応）／IndexedDB aiosFilesV1 の「v」で始まる写真。名前を変えない
+  - AI-OSは aiosShaGasCacheV1 を読んで、ホームの「今日みておきたいこと」とカレンダーに車検などの期限を出す。
+    保存する形（cars.heads／cars.rows）を変えるときは、AI-OS側の shaFromSheet も合わせて直す
+- 車両の画面のプログラムは、このリポジトリの `index.html` が原本（2026-12-11 にAI-OSの中の古い車両画面は片づけた）
 - Excelで保存するときは、SheetJSの書き出しは使わず、JSZipで組み立てる
