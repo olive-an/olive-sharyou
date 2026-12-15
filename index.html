@@ -994,7 +994,6 @@ function shaXImportBind(kind, key, after){
 const SHA_APPS = [
   {k:'list',   n:'車両台帳',     ic:'📋'},
   {k:'repair', n:'点検・修理',   ic:'🔧'},
-  {k:'log',    n:'運転日報',     ic:'📝'},
   {k:'album',  n:'写真アルバム', ic:'🖼'},
   {k:'cal',    n:'期限カレンダー', ic:'📅'},
   {k:'link',   n:'連携',         ic:'⚙'},
@@ -1937,8 +1936,8 @@ function shaEndedAppend(b){
 }
 
 /* ===== 土台：開いたときの動き・URL ===== */
-const SHA_HASH = {'台帳':'list','点検':'repair','日報':'log','写真':'album','期限':'cal','連携':'link'};
-const SHA_HASH_NAME = {list:'台帳', repair:'点検', log:'日報', album:'写真', cal:'期限', link:'連携'};
+const SHA_HASH = {'台帳':'list','点検':'repair','写真':'album','期限':'cal','連携':'link'};   // 運転日報は 2026-12-15 に外しました
+const SHA_HASH_NAME = {list:'台帳', repair:'点検', album:'写真', cal:'期限', link:'連携'};
 function shaSetHash(k){
   const want = SHA_HASH_NAME[k] ? '#'+SHA_HASH_NAME[k] : '';
   if(decodeURIComponent(location.hash)!==want) history.replaceState(null, '', location.pathname+location.search+want);
