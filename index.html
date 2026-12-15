@@ -1320,7 +1320,7 @@ async function shaGasCall(body, g){
 }
 async function shaGasRefresh(g){
   const j=await shaGasCall({op:'get'}, g);
-  localStorage.setItem('aiosShaGasCacheV1', JSON.stringify({cars:j.cars, logs:j.logs, repairs:j.repairs, at:j.at||new Date().toISOString()}));
+  localStorage.setItem('aiosShaGasCacheV1', JSON.stringify({cars:j.cars, logs:j.logs, repairs:j.repairs, ended:j.ended||null, at:j.at||new Date().toISOString()}));
   sharyouData = shaRead();
   shaAppBadge();
   return j;
@@ -1459,6 +1459,15 @@ function shaLinkRender(msg, draft){
   const box='style="width:100%; padding:10px; border:1px solid #cfd6de; border-radius:8px; font-size:16px; box-sizing:border-box"';
   b.innerHTML = `${shaFoldBtn()}
     ${msg?`<div class="wpNote" style="margin-bottom:10px">${msg}</div>`:''}
+    ${on?'':`<div style="border:2px solid var(--navy); border-radius:12px; padding:12px; margin-bottom:14px; background:var(--head-bg)">
+      <b style="font-size:15px">📱 つなぐ用リンクがあるとき</b>
+      <div style="font-size:13px; color:var(--sub); margin:4px 0 8px">パソコンの車両アプリ（連携）で作った「つなぐ用リンク」を貼りつけると、URLと合言葉を入れなくてもつながります。</div>
+      <input id="shaLinkIn" placeholder="https://olive-an.github.io/olive-sharyou/#link=…" autocomplete="off" ${box}>
+      <div class="calBar" style="margin-top:8px">
+        ${navigator.clipboard&&navigator.clipboard.readText?'<button class="wpBtn" id="shaLinkPaste">📋 貼りつけ</button>':''}
+        <button class="wpBtn primary" id="shaLinkGo">🔗 このリンクでつなぐ</button>
+      </div></div>
+    <div style="font-size:13px; font-weight:700; color:var(--sub); margin-bottom:6px">または、URLと合言葉を入れる</div>`}
     <label style="display:block; font-size:12px; font-weight:700; color:var(--title)">車両管理表（ウェブアプリのURL）</label>
     <input id="shaGUrl" value="${hkEsc(g.url||'')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" ${box}>
     <label style="display:block; font-size:12px; font-weight:700; color:var(--title); margin-top:9px">合言葉</label>
@@ -1468,6 +1477,17 @@ function shaLinkRender(msg, draft){
       ${on?'<button class="wpBtn" id="shaGNow">🔄 読み直す</button><button class="wpBtn" id="shaGOff">解除</button>':''}
     </div>
     ${on&&c?`<div style="font-size:13px; color:var(--sub)">✅ つながっています（最後に読み込み：${hkEsc(new Date(c.at).toLocaleString('ja-JP'))}）</div>`:''}
+    ${on?`<div style="margin-top:18px; border-top:1px solid var(--line); padding-top:12px">
+      <b style="font-size:14px">📱 スマホ・タブレットもつなぐ</b>
+      <div style="font-size:12px; color:var(--sub); margin:4px 0 8px">QRコードをスマホのカメラで読むか、リンクを送って開くだけで、その端末もつながります（URLと合言葉の入力はいりません）。
+        <b style="color:#B42318">リンクとQRコードには合言葉が入っています。職員以外には送らず、写真にも撮らないでください。</b></div>
+      <div class="calBar">
+        <button class="wpBtn primary" id="shaQrShow">QRコードを出す</button>
+        <button class="wpBtn" id="shaLinkCopy">リンクをコピー</button>
+        ${navigator.share?'<button class="wpBtn" id="shaLinkShare">送る（LINEなど）</button>':''}
+      </div>
+      <div id="shaQrBox" style="margin-top:8px"></div>
+    </div>`:''}
     <div style="margin-top:18px; border-top:1px solid var(--line); padding-top:12px">
       <b style="font-size:14px">🔔 期限のお知らせ日数</b>
       <div style="font-size:12px; color:var(--sub); margin:4px 0 8px">この日数以内になると、一覧の注意とバッジの数に入ります（この端末だけの設定です）。</div>
@@ -1477,7 +1497,7 @@ function shaLinkRender(msg, draft){
       </div>
       <div class="calBar" style="margin-top:10px"><button class="wpBtn primary" id="shaWarnSave">保存</button><button class="wpBtn" id="shaWarnReset">もとにもどす</button></div>
     </div>`;
-  shaFoldBind();
+  shaFoldBind(); shaLinkBind(on);
   document.getElementById('shaWarnSave').addEventListener('click',()=>{
     const o={}; b.querySelectorAll('[data-warn]').forEach(x=>{ const n=Number(x.value); if(Number.isFinite(n)&&n>=1&&n<=365) o[x.dataset.warn]=Math.round(n); });
     try{ localStorage.setItem('aiosShaWarnV1', JSON.stringify(o)); }catch(e){}
@@ -1636,6 +1656,7 @@ function shaRenderList(){
       logLine(`<b>車両AI</b>：車両台帳から${msg}を取り込み`);
     }catch(e){ alert('取り込みエラー：'+e.message); }
   });
+  shaEndedAppend(b);
 }
 // --- 登録・編集フォーム ---
 // --- 1台の詳しい内容（車名を押すと開きます）---
@@ -1685,6 +1706,7 @@ function shaRenderDetail(idx){
     <div style="border-top:1px solid var(--line)">${rows}</div>
     <div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap">
       <button class="wpBtn primary" id="shaEdit2" style="flex:1; padding:11px">✏️ この車両を編集する</button>
+      ${shaGasOn()?'<button class="wpBtn" id="shaRetire" style="padding:11px">📦 売却・契約終了</button>':''}
     </div>`;
   shaPhotoFill(b);
   b.querySelectorAll('[data-thumb]').forEach(btn=>btn.addEventListener('click', async ()=>{
@@ -1695,6 +1717,7 @@ function shaRenderDetail(idx){
   }));
   document.getElementById('shaBack2').addEventListener('click', shaRenderList);
   document.getElementById('shaEdit2').addEventListener('click', ()=>shaRenderForm(idx));
+  const rt=document.getElementById('shaRetire'); if(rt) rt.addEventListener('click', ()=>shaRetireForm(idx));
 }
 
 function shaRenderForm(idx){
@@ -1800,6 +1823,119 @@ function shaRenderForm(idx){
   });
 }
 
+/* ===== スマホ・タブレット用の「つなぐ用リンク」=====
+   リンクの # のあとに、ウェブアプリのURLと合言葉を入れます（# のあとはサーバーに送られません）。
+   開いたらこの端末に保存して、アドレス欄からはすぐ消します。 */
+function shaLinkMake(g){
+  const s=JSON.stringify({u:g.url, k:g.key});
+  const b=btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  return location.origin+location.pathname+'#link='+b;
+}
+function shaLinkParse(str){
+  try{
+    const m=String(str||'').trim().match(/#link=([A-Za-z0-9_\-]+)/); if(!m) return null;
+    let b=m[1].replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
+    const o=JSON.parse(decodeURIComponent(escape(atob(b))));
+    if(!o || !/^https:\/\/script\.google(usercontent)?\.com\//.test(String(o.u||'')) || !o.k) return null;
+    return {url:String(o.u), key:String(o.k)};
+  }catch(e){ return null; }
+}
+function shaLinkTake(){
+  if(!/^#link=/.test(location.hash||'')) return false;
+  const g=shaLinkParse(location.hash);
+  history.replaceState(null, '', location.pathname+location.search);
+  if(!g){ banner('⚠ つなぐ用リンクが正しくありません'); return false; }
+  try{ localStorage.setItem('aiosShaGasV1', JSON.stringify(g)); }catch(e){ return false; }
+  logLine('<b>車両</b>：つなぐ用リンクで、車両管理表とつなぎました');
+  return true;
+}
+function shaQrLib(){
+  if(window.qrcode) return Promise.resolve();
+  return new Promise((ok,ng)=>{ const s=document.createElement('script'); s.src='./qrcode.js'; s.onload=ok; s.onerror=()=>ng(new Error('QRコードの部品を読み込めませんでした')); document.head.appendChild(s); });
+}
+function shaLinkBind(on){
+  const go=document.getElementById('shaLinkGo');
+  if(go) go.addEventListener('click', ()=>{
+    const g=shaLinkParse(document.getElementById('shaLinkIn').value);
+    if(!g){ alert('つなぐ用リンクが正しくありません。パソコンの車両アプリ（連携）で作ったリンクを、そのまま貼りつけてください。'); return; }
+    document.getElementById('shaGUrl').value=g.url; document.getElementById('shaGKey').value=g.key;
+    document.getElementById('shaGGo').click();
+  });
+  const ps=document.getElementById('shaLinkPaste');
+  if(ps) ps.addEventListener('click', async ()=>{
+    try{ document.getElementById('shaLinkIn').value=(await navigator.clipboard.readText())||''; }catch(e){ alert('貼りつけできませんでした。欄を長押しして「ペースト」を選んでください。'); }
+  });
+  if(!on) return;
+  const link=()=>shaLinkMake(shaGas());
+  document.getElementById('shaQrShow').addEventListener('click', async e=>{
+    const box=document.getElementById('shaQrBox');
+    if(box.innerHTML){ box.innerHTML=''; e.target.textContent='QRコードを出す'; return; }
+    try{
+      await shaQrLib();
+      const q=qrcode(0,'M'); q.addData(link()); q.make();
+      box.innerHTML=`<div style="display:inline-block; background:#fff; padding:8px; border:1px solid var(--line); border-radius:10px">${q.createSvgTag({cellSize:5, margin:3})}</div>
+        <div style="font-size:12px; color:var(--sub); margin-top:4px">スマホのカメラで読んで、出てきたリンクを開いてください。読み終わったら「QRコードをかくす」を押してください。</div>`;
+      e.target.textContent='QRコードをかくす';
+    }catch(err){ alert(err.message||err); }
+  });
+  document.getElementById('shaLinkCopy').addEventListener('click', async ()=>{
+    try{ await navigator.clipboard.writeText(link()); banner('📋 つなぐ用リンクをコピーしました（合言葉入り：職員以外に送らないでください）'); }
+    catch(e){ prompt('このリンクをコピーしてください（合言葉入り）', link()); }
+  });
+  const sh=document.getElementById('shaLinkShare');
+  if(sh) sh.addEventListener('click', async ()=>{
+    try{ await navigator.share({title:'車両アプリ（つなぐ用リンク）', text:'開くと車両アプリが車両管理表につながります（職員用・転送しないでください）', url:link()}); }catch(e){}
+  });
+}
+
+/* ===== 売却・リース満了・契約終了：「売却済車両」シートへ移す ===== */
+const SHA_END_KINDS = ['売却済','リース満了','契約終了','廃車'];
+function shaRetireForm(idx){
+  const v=(sharyouData||[])[idx]; if(!v) return;
+  const b=document.getElementById('shaBody');
+  b.innerHTML=`<button class="wpBtn" id="shaRtBack">← もどる</button>
+    <h3 style="margin:12px 0 6px; font-size:18px">📦 ${hkEsc(v.name||v.no||'車両')} を、売却・契約終了にする</h3>
+    <div class="wpNote" style="margin-bottom:12px">車両管理表の「<b>売却済車両</b>」シートの空いている行に移して、「車両台帳」からは消します（書式・数式・行の数はそのままです）。
+      点検・修理や運転日報の記録は、そのまま残ります。</div>
+    <div style="font-size:13px; font-weight:700; color:var(--title); margin-bottom:6px">区分</div>
+    <div class="calBar" id="shaRtKinds">${SHA_END_KINDS.map((k,i)=>`<label class="wpBtn" style="gap:6px"><input type="radio" name="shaRtK" value="${k}" ${i===0?'checked':''}> ${k}</label>`).join('')}</div>
+    <div class="calBar" style="margin-top:14px">
+      <button class="wpBtn primary" id="shaRtGo" style="padding:11px 16px">📦 売却済車両シートへ移す</button>
+    </div>`;
+  window.scrollTo(0,0);
+  document.getElementById('shaRtBack').addEventListener('click', ()=>shaRenderDetail(idx));
+  document.getElementById('shaRtGo').addEventListener('click', async e=>{
+    const reason=(b.querySelector('input[name=shaRtK]:checked')||{}).value||SHA_END_KINDS[0];
+    if(!confirm(`「${v.name||v.no}」を「${reason}」にして、売却済車両シートへ移します。よろしいですか？`)) return;
+    e.target.disabled=true; e.target.textContent='移しています…';
+    try{
+      await shaGasCall({op:'retire', row:v._row, check:shaGCheck(v), reason});
+      await shaGasRefresh(); shaRenderList();
+      banner(`📦 ${v.name||v.no} を「${reason}」として売却済車両シートへ移しました`);
+      logLine(`<b>車両</b>：「${hkEsc(v.name||v.no)}」を${hkEsc(reason)}として売却済車両シートへ移しました`);
+    }catch(err){
+      const m=String(err.message||err);
+      alert(/不明な操作/.test(m) ? '車両管理表のApps Scriptが古いままです。新しいコード（gas/Code.gs）に入れかえて、デプロイし直してください。' : m);
+      e.target.disabled=false; e.target.textContent='📦 売却済車両シートへ移す';
+    }
+  });
+}
+function shaEndedAppend(b){
+  if(!b || !shaGasOn()) return;
+  const c=shaGasCache(); const e=c&&c.ended; if(!e || !e.rows || !e.rows.length) return;
+  const heads=(c.cars&&c.cars.heads)||[];
+  const items=e.rows.map(r=>{ const h={}; heads.forEach((k,i)=>{ if(k) h[k]=r.v[i+1]; }); return {kind:r.v[0]||'', h}; });
+  b.insertAdjacentHTML('beforeend', `<details style="margin-top:16px; border:1px solid var(--line); border-radius:10px; padding:8px 12px; background:#F9FAFB">
+    <summary style="cursor:pointer; font-weight:700; font-size:14px">📦 売却・契約終了した車（${items.length}台）</summary>
+    ${items.map(x=>`<div style="padding:8px 0; border-top:1px solid var(--line); font-size:14px">
+      <span style="display:inline-block; background:#475569; color:#fff; border-radius:999px; padding:1px 8px; font-size:12px; margin-right:6px">${hkEsc(x.kind)}</span>
+      <b>${hkEsc([x.h['メーカー'], x.h['車種名']].filter(Boolean).join(' ')||'（車名なし）')}</b>
+      <span style="color:var(--sub)">${hkEsc(x.h['ナンバー']||'')}</span>
+      ${x.h['備考']?`<div style="font-size:12px; color:var(--sub)">${hkEsc(x.h['備考'])}</div>`:''}</div>`).join('')}
+    <div style="font-size:12px; color:var(--sub); padding-top:6px">見るだけの一覧です。もとに戻すときは、車両管理表で直してください。</div>
+  </details>`);
+}
+
 /* ===== 土台：開いたときの動き・URL ===== */
 const SHA_HASH = {'台帳':'list','点検':'repair','日報':'log','写真':'album','期限':'cal','連携':'link'};
 const SHA_HASH_NAME = {list:'台帳', repair:'点検', log:'日報', album:'写真', cal:'期限', link:'連携'};
@@ -1809,14 +1945,20 @@ function shaSetHash(k){
 }
 function shaHashApp(){ let h=''; try{ h=decodeURIComponent((location.hash||'').slice(1)); }catch(e){} return SHA_HASH[h]||''; }
 function shaStart(){
+  const linked = shaLinkTake();                       // つなぐ用リンクで開いたとき（URLからはすぐ消します）
   const first = shaHashApp();                         // 先に読む（フォルダーを出すとURLが戻るため）
   if(shaGasOn()) sharyouData=null;
   shaRender(shaFolder);
   if(first) shaOpenApp(first);
-  if(shaGasOn()) shaGasRefresh().then(()=>shaRerender())
-    .catch(()=>banner('⚠ 車両管理表につながりませんでした（前回読み込んだ内容を表示しています）'));
+  if(shaGasOn()) shaGasRefresh().then(()=>{ shaRerender(); if(linked) banner(`🔗 車両管理表とつながりました（車両${(sharyouData||[]).length}台）`); })
+    .catch(()=>banner(linked ? '⚠ つなぐ用リンクで、車両管理表につながりませんでした（リンクが古いかもしれません）'
+                             : '⚠ 車両管理表につながりませんでした（前回読み込んだ内容を表示しています）'));
 }
-window.addEventListener('hashchange', ()=>{ const k=shaHashApp(); if(k) shaOpenApp(k); else shaFolder(); });
+window.addEventListener('hashchange', ()=>{
+  if(shaLinkTake()){ sharyouData=null; shaFolder();
+    shaGasRefresh().then(()=>{ shaRerender(); banner(`🔗 車両管理表とつながりました（車両${(sharyouData||[]).length}台）`); })
+      .catch(()=>banner('⚠ つなぐ用リンクで、車両管理表につながりませんでした')); return; }
+  const k=shaHashApp(); if(k) shaOpenApp(k); else shaFolder(); });
 shaStart();
 if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script>
