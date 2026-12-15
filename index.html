@@ -652,7 +652,9 @@ function shaRenderTakeOver(old){
 }
 async function shaPersist(){
   if(shaGasOn()){                                   // つないでいるときは写真の対応だけを保存
-    const pm=shaPhotoMap(); (sharyouData||[]).forEach(v=>{ if(v._id) pm[v._id]=v.photos||[]; }); shaPhotoMapSave(pm); return;
+    const pm=shaPhotoMap(); (sharyouData||[]).forEach(v=>{ if(!v._id) return;
+      const loc=(v.photos||[]).filter(ph=>!/^vd/.test(ph.id));      // ドライブの写真は、ドライブの一覧で持つ
+      if(loc.length) pm[v._id]=loc; else delete pm[v._id]; }); shaPhotoMapSave(pm); return;
   }
   (sharyouData||[]).forEach(v=>{ if(!v._id) v._id='car'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); });
   localStorage.setItem(SHARYOU_PLAIN, JSON.stringify(sharyouData));
@@ -796,7 +798,13 @@ async function shaPhotoStore(pages, slot){
 }
 async function shaPhotoUrl(id){
   if(shaPhotoCache.has(id)) return shaPhotoCache.get(id);
-  const rec=await jinFileGet(id); if(!rec) return '';
+  let rec=await jinFileGet(id);
+  if(!rec && /^vd/.test(id) && shaGasOn()){
+    const r=await shaGasCall({op:'photoGet', f:id.slice(2)});
+    await jinFilePut(id, await jinEncBytes(shaB64ToBytes(r.data), SHA_PHOTO_KEY));
+    rec=await jinFileGet(id);
+  }
+  if(!rec) return '';
   const bytes=await jinDecBytes(rec, SHA_PHOTO_KEY);
   const url=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}));
   shaPhotoCache.set(id,url); return url;
@@ -1319,7 +1327,7 @@ async function shaGasCall(body, g){
 }
 async function shaGasRefresh(g){
   const j=await shaGasCall({op:'get'}, g);
-  localStorage.setItem('aiosShaGasCacheV1', JSON.stringify({cars:j.cars, logs:j.logs, repairs:j.repairs, ended:j.ended||null, at:j.at||new Date().toISOString()}));
+  localStorage.setItem('aiosShaGasCacheV1', JSON.stringify({cars:j.cars, logs:j.logs, repairs:j.repairs, ended:j.ended||null, photos:j.photos||null, at:j.at||new Date().toISOString()}));
   sharyouData = shaRead();
   shaAppBadge();
   return j;
@@ -1340,7 +1348,9 @@ function shaFromSheet(t){
     const v={_row:r.row, _h:h, _id:'g'+(h['管理No']||h['ナンバー']||('r'+r.row))};
     SHA_G_MAP.forEach(([k,names])=>{ const n=names.find(x=>x in h); if(n!==undefined) v[k]=SHA_G_DATE.test(n)?(shaToYmd(h[n])||''):h[n]; });
     v.name=[h['メーカー'], h['車種名']||h['車名']].filter(Boolean).join(' ');
-    v.photos=pm[v._id]||[];
+    const dp=shaDrivePhotos();
+    v.photos = dp ? (dp[v._id]||[]).map(x=>({id:'vd'+x.f, slot:x.slot, at:x.at})).concat((pm[v._id]||[]).filter(ph=>!/^vd/.test(ph.id)))
+                  : (pm[v._id]||[]);
     return v;
   });
 }
@@ -1427,9 +1437,15 @@ async function shaGSaveCar(b, idx, photos){
     const nv=(sharyouData||[]).find(x=>x._row===r.row);
     const pm=shaPhotoMap();
     if(v && v._id && (!nv || nv._id!==v._id)) delete pm[v._id];
-    if(nv){ pm[nv._id]=photos; nv.photos=photos; }
-    shaPhotoMapSave(pm);
-    shaRenderList(); shaPhotoGC(); banner('🚗 車両管理表に保存しました');
+    let note='';
+    if(nv && shaDriveOn()){
+      try{ btn.textContent='写真を送っています…'; await shaPhotoSync(nv, photos); delete pm[nv._id]; shaPhotoMapSave(pm); await shaGasRefresh(); }
+      catch(e){ pm[nv._id]=photos; shaPhotoMapSave(pm); sharyouData=shaRead(); note='（⚠ 写真はGoogleドライブに送れず、この端末にだけ保存しました）'; }
+    }else{
+      if(nv){ pm[nv._id]=photos; nv.photos=photos; }
+      shaPhotoMapSave(pm);
+    }
+    shaRenderList(); shaPhotoGC(); banner('🚗 車両管理表に保存しました'+note);
     logLine(`<b>車両</b>：「${hkEsc(data['車種名']||data['ナンバー'])}」を車両管理表に${v?'更新':'登録'}`);
   }catch(e){ alert(e.message||e); btn.disabled=false; btn.textContent='💾 保存'; }
 }
@@ -1437,6 +1453,7 @@ async function shaGDelCar(idx){
   const v=sharyouData[idx]; if(!v) return;
   try{
     await shaGasCall({op:'del', sheet:'cars', row:v._row, check:shaGCheck(v)});
+    if(shaDriveOn() && v._id) try{ await shaGasCall({op:'photoSet', car:v._id, list:[]}); }catch(e){}
     const pm=shaPhotoMap(); delete pm[v._id]; shaPhotoMapSave(pm);
     await shaGasRefresh(); shaRenderList(); shaPhotoGC();
     banner('🗑 車両管理表から消しました');
@@ -1487,6 +1504,7 @@ function shaLinkRender(msg, draft){
       </div>
       <div id="shaQrBox" style="margin-top:8px"></div>
     </div>`:''}
+    ${on?shaDriveBoxHtml():''}
     <div style="margin-top:18px; border-top:1px solid var(--line); padding-top:12px">
       <b style="font-size:14px">🔔 期限のお知らせ日数</b>
       <div style="font-size:12px; color:var(--sub); margin:4px 0 8px">この日数以内になると、一覧の注意とバッジの数に入ります（この端末だけの設定です）。</div>
@@ -1496,7 +1514,7 @@ function shaLinkRender(msg, draft){
       </div>
       <div class="calBar" style="margin-top:10px"><button class="wpBtn primary" id="shaWarnSave">保存</button><button class="wpBtn" id="shaWarnReset">もとにもどす</button></div>
     </div>`;
-  shaFoldBind(); shaLinkBind(on);
+  shaFoldBind(); shaLinkBind(on); shaDriveBind();
   document.getElementById('shaWarnSave').addEventListener('click',()=>{
     const o={}; b.querySelectorAll('[data-warn]').forEach(x=>{ const n=Number(x.value); if(Number.isFinite(n)&&n>=1&&n<=365) o[x.dataset.warn]=Math.round(n); });
     try{ localStorage.setItem('aiosShaWarnV1', JSON.stringify(o)); }catch(e){}
@@ -1884,6 +1902,57 @@ function shaLinkBind(on){
   const sh=document.getElementById('shaLinkShare');
   if(sh) sh.addEventListener('click', async ()=>{
     try{ await navigator.share({title:'車両アプリ（つなぐ用リンク）', text:'開くと車両アプリが車両管理表につながります（職員用・転送しないでください）', url:link()}); }catch(e){}
+  });
+}
+
+/* ===== 車の写真をGoogleドライブで共有 =====
+   車両管理表と同じフォルダーの「車両写真」に入れます（Apps Scriptが新しい版のときだけ）。
+   どの端末で撮っても、つながっている端末みんなで見られます。見た写真は、この端末にも置いておきます。 */
+function shaDrivePhotos(){ const c=shaGasCache(); return (shaGasOn() && c && c.photos && typeof c.photos==='object') ? c.photos : null; }
+function shaDriveOn(){ return !!shaDrivePhotos(); }
+function shaBytesToB64(u8){ let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s); }
+function shaB64ToBytes(b){ const s=atob(b), u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }
+// 1台分の写真をドライブとそろえる（まだ送っていない写真を送り、並び順を決め、外した写真はゴミ箱へ）
+async function shaPhotoSync(v, photos){
+  const out=[];
+  for(const ph of photos||[]){
+    if(/^vd/.test(ph.id)){ out.push(ph); continue; }
+    const rec=await jinFileGet(ph.id); if(!rec) continue;
+    const bytes=await jinDecBytes(rec, SHA_PHOTO_KEY);
+    const r=await shaGasCall({op:'photoPut', car:v._id, slot:ph.slot, name:shaCarLabel(v), at:ph.at||new Date().toISOString(), data:shaBytesToB64(new Uint8Array(bytes))});
+    const nid='vd'+r.f; await jinFilePut(nid, rec);         // 送った写真は、この端末にも同じものを置いておく
+    out.push({id:nid, slot:ph.slot, at:ph.at});
+  }
+  await shaGasCall({op:'photoSet', car:v._id, list:out.map(ph=>({f:ph.id.slice(2)}))});
+  return out;
+}
+function shaLocalOnlyCount(){ return (sharyouData||shaRead()||[]).reduce((n,v)=>n+(v.photos||[]).filter(ph=>!/^vd/.test(ph.id)).length,0); }
+function shaDriveBoxHtml(){
+  const c=shaGasCache();
+  if(!c || c.photos===undefined || c.photos===null) return `<div style="margin-top:18px; border-top:1px solid var(--line); padding-top:12px">
+    <b style="font-size:14px">🖼 写真をGoogleドライブで共有</b>
+    <div style="font-size:12px; color:var(--sub); margin-top:4px">車両管理表のApps Scriptを新しい版にすると、写真をGoogleドライブの「車両写真」フォルダーで共有できます（いまは、この端末にだけ保存しています）。</div></div>`;
+  const n=shaLocalOnlyCount();
+  return `<div style="margin-top:18px; border-top:1px solid var(--line); padding-top:12px">
+    <b style="font-size:14px">🖼 写真はGoogleドライブで共有しています</b>
+    <div style="font-size:12px; color:var(--sub); margin:4px 0 8px">車両管理表と同じフォルダーの「<b>車両写真</b>」フォルダーに保存します。どの端末で撮っても、つながっている端末みんなで見られます。</div>
+    ${n?`<button class="wpBtn primary" id="shaDrvUp">⬆ この端末だけにある写真（${n}枚）をGoogleドライブへ送る</button>`:'<div style="font-size:13px">✅ この端末だけにある写真はありません</div>'}
+  </div>`;
+}
+function shaDriveBind(){
+  const up=document.getElementById('shaDrvUp'); if(!up) return;
+  up.addEventListener('click', async ()=>{
+    up.disabled=true; let done=0, ng=0;
+    const pm=shaPhotoMap();
+    for(const v of (sharyouData||shaRead()||[])){
+      const loc=(v.photos||[]).filter(ph=>!/^vd/.test(ph.id)); if(!loc.length) continue;
+      up.textContent=`送っています… ${done}枚`;
+      try{ await shaPhotoSync(v, v.photos); done+=loc.length; delete pm[v._id]; }catch(e){ ng+=loc.length; }
+    }
+    shaPhotoMapSave(pm);
+    try{ await shaGasRefresh(); }catch(e){}
+    shaLinkRender(ng ? `⚠ ${done}枚を送りました。${ng}枚は送れませんでした（もう一度お試しください）。` : `✅ ${done}枚の写真をGoogleドライブへ送りました。`);
+    logLine(`<b>車両</b>：写真${done}枚をGoogleドライブ（車両写真）へ送りました`);
   });
 }
 
