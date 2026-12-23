@@ -1427,7 +1427,8 @@ function shaGDetailRows(v){
   }).join('');
 }
 async function shaGSaveCar(b, idx, photos){
-  const v = idx>=0 ? sharyouData[idx] : null;
+  const saveBtn = document.getElementById('shaSave');
+  const v = saveBtn && saveBtn._car !== undefined ? saveBtn._car : (idx>=0 ? sharyouData[idx] : null);   // 画面を開いたときの車
   const data={}; b.querySelectorAll('[data-g]').forEach(i=>data[i.dataset.g]=i.value.trim());
   if(!data['車種名'] && !data['ナンバー']){ alert('車種名またはナンバーを入れてください'); return; }
   const btn=document.getElementById('shaSave'); btn.disabled=true; btn.textContent='保存しています…';
@@ -1447,7 +1448,34 @@ async function shaGSaveCar(b, idx, photos){
     }
     shaRenderList(); shaPhotoGC(); banner('🚗 車両管理表に保存しました'+note);
     logLine(`<b>車両</b>：「${hkEsc(data['車種名']||data['ナンバー'])}」を車両管理表に${v?'更新':'登録'}`);
-  }catch(e){ alert(e.message||e); btn.disabled=false; btn.textContent='💾 保存'; }
+  }catch(e){
+    btn.disabled=false; btn.textContent='💾 保存';
+    if(v && /内容が変わっています/.test(e.message||'')) return shaGReloadKeep(b, v, btn);
+    alert(e.message||e);
+  }
+}
+/* 他で内容が変わっていたとき：入力を残したまま読み直します（自動では保存しません） */
+async function shaGReloadKeep(b, old, btn){
+  const inputs=[...b.querySelectorAll('[data-g]')];
+  btn.disabled=true; btn.textContent='読み直しています…';
+  try{ await shaGasRefresh(); }
+  catch(e){ btn.disabled=false; btn.textContent='💾 保存'; alert('読み直せませんでした。入力した内容は画面に残っています。\n'+(e.message||e)); return; }
+  const h0=old._h||{}, str=x=>String(x==null?'':x).trim();
+  const same=x=>{ const h=x._h||{}; return str(h0['ナンバー']) ? str(h['ナンバー'])===str(h0['ナンバー']) : (str(h['管理No'])===str(h0['管理No']) && str(h['車種名'])===str(h0['車種名'])); };
+  const found=(sharyouData||[]).filter(same);
+  // 読み直すと並びが変わることがあるので、この画面からは削除できないようにします
+  const del=document.getElementById('shaDel'); if(del) del.style.display='none';
+  if(found.length!==1){ btn.textContent='保存できません'; alert('読み直しましたが、同じ車が見つかりません（ナンバーなどが変わった可能性があります）。\n入力した内容は画面に残しています。控えてから「← 一覧にもどる」を押してください。'); return; }
+  const now=found[0], both=[];
+  inputs.forEach(i=>{
+    const k=i.dataset.g; let val=now._h[k]==null?'':now._h[k]; if(SHA_G_DATE.test(k)) val=shaToYmd(val)||''; val=String(val);
+    const before=i.defaultValue.trim(), mine=i.value.trim()!==before;
+    if(!mine) i.value=val;   // さわっていない欄は、いまの表の値にする
+    else if(val.trim()!==before && val.trim()!==i.value.trim()) both.push(k+'（いまの表の値：'+(val||'空欄')+'）');
+    i.defaultValue=val;
+  });
+  btn._car=now; btn.disabled=false; btn.textContent='💾 保存';
+  alert('他で内容が変わっていたため、読み直しました。\n入力した内容は残しています。確認して、もう一度「💾 保存」を押してください。'+(both.length?'\n\n次の項目は他でも変わっていました。保存すると、入力した内容で上書きします：\n・'+both.join('\n・'):''));
 }
 async function shaGDelCar(idx){
   const v=sharyouData[idx]; if(!v) return;
@@ -1820,6 +1848,7 @@ function shaRenderForm(idx){
     }));
   };
   phPaint();
+  document.getElementById('shaSave')._car = idx>=0 ? v : null;   // 画面を開いたときの車を覚えておく
   document.getElementById('shaBack').addEventListener('click', ()=>{ shaRenderList(); shaPhotoGC(); });
   document.getElementById('shaSave').addEventListener('click', async ()=>{
     if(shaGasOn()) return shaGSaveCar(b, idx, photos);
