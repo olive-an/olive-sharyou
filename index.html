@@ -13,6 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <!-- Excelで保存するための部品（ここからは送りません。読み込むだけです） -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="./notify.js?v=1"></script>
 <style>
   /* =========================================================
      おりーぶ庵 車両アプリ（AI-OSから独立）
@@ -1028,9 +1029,14 @@ function shaAlertCount(){
 function shaAppBadge(){
   try{
     const n=shaAlertCount().total;
-    if(n>0 && navigator.setAppBadge) navigator.setAppBadge(n).catch(()=>{});
-    else if(navigator.clearAppBadge) navigator.clearAppBadge().catch(()=>{});
     document.title = (n>0?`(${n}) `:'') + '車両｜おりーぶ庵';
+    if(window.OliveNotify){
+      // アイコンの数字と通知（ホーム画面に入れて、通知をオンにした端末だけ）。数字は画面のバッジと同じ数え方です
+      OliveNotify.update({app:'sharyou', title:'車両｜おりーぶ庵', url:location.href.split('#')[0], icon:'./icon-192.png',
+        items: shaDueList().map(x=>({key:x.car+'|'+x.label+'|'+x.dt, text:`${x.car}の${x.label}　${x.d<0?-x.d+'日すぎ':x.d===0?'今日まで':'あと'+x.d+'日'}`})),
+        refresh: shaAppBadge});
+    }else if(n>0 && navigator.setAppBadge) navigator.setAppBadge(n).catch(()=>{});
+    else if(navigator.clearAppBadge) navigator.clearAppBadge().catch(()=>{});
   }catch(e){}
 }
 // つながりの状態：未接続／つながっているが0台／読み込めない、を分けて出します
@@ -1075,7 +1081,9 @@ function shaFolder(){
         <span class="ai" aria-hidden="true">${a.ic}</span>
         ${x?`<span class="ab${x.red?'':' gray'}">${hkEsc(x.t)}</span>`:''}
         <span class="an">${a.n}</span></button>`; }).join('')}</div>
+    <div id="shaNt">${window.OliveNotify?OliveNotify.cardHtml('車両'):''}</div>
     <div class="shaAdm"><button class="wpBtn" data-adm="1">⚙ 管理者の設定</button></div>`;
+  if(window.OliveNotify) OliveNotify.bind(document.getElementById('shaNt'), ()=>{ const el=document.getElementById('shaNt'); if(el){ el.innerHTML=OliveNotify.cardHtml('車両'); OliveNotify.bind(el); } });
   b.querySelectorAll('[data-adm]').forEach(x=>x.addEventListener('click',()=>shaOpenApp('link')));
   b.querySelectorAll('[data-car]').forEach(x=>x.addEventListener('click',()=>{ shaRenderList(); shaRenderDetail(+x.dataset.car); window.scrollTo(0,0); }));
   b.querySelectorAll('[data-rep]').forEach(x=>x.addEventListener('click',()=>shaOpenApp('repair')));

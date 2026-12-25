@@ -18,3 +18,14 @@ self.addEventListener('fetch', e => {
     const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return res;
   })));
 });
+
+/* 通知を押したら、そのアプリを開く（開いていれば前に出す） */
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || self.registration.scope;
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of list) { if (c.url.split('#')[0] === url.split('#')[0] && 'focus' in c) return c.focus(); }
+    if (self.clients.openWindow) return self.clients.openWindow(url);
+  })());
+});
