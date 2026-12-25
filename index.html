@@ -7,7 +7,7 @@
 <link rel="icon" href="./favicon.ico" sizes="any">
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <link rel="manifest" href="./manifest.webmanifest">
-<meta name="theme-color" content="#3F5421">
+<meta name="theme-color" content="#123F75">
 <meta name="apple-mobile-web-app-title" content="車両">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -20,9 +20,9 @@
      ・写真と連携の設定は、この端末のブラウザに保存（AI-OSと共通）
      ========================================================= */
   :root{
-    --bg:#F5F6F2; --paper:#FFFFFF; --ink:#1B2113; --sub:#4B5443;
-    --title:#3F5421; --head-bg:#ECF1E1; --navy:#54702B; --line:#D8DDCF; --line-s:#B4BDA5;
-    --olive:#54702B; --olive-d:#3F5421; --olive-l:#ECF1E1;
+    --bg:#F4F7FB; --paper:#FFFFFF; --ink:#111111; --sub:#374151;
+    --title:#123F75; --head-bg:#DCEBFA; --navy:#155AA0; --line:#C8D7E6; --line-s:#AEBDCD;
+    --olive:#155AA0; --olive-d:#123F75; --olive-l:#DCEBFA;
   }
   *{ box-sizing:border-box }
   html,body{ margin:0; background:var(--bg); color:var(--ink);
@@ -108,18 +108,6 @@
   .shaCal .ev{ display:block; font-size:10.5px; border-radius:4px; padding:1px 3px; margin-top:2px; color:#fff;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 
-  /* ALL80-002：トップの期限・つながりの状態 */
-  .shaTop{ margin:0 0 18px } .shaTop h2{ margin:0 0 4px; font-size:22px; line-height:1.3 } .shaTop .st{ font-size:15px; color:var(--sub) }
-  .shaDue{ width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; align-items:center; text-align:left; font:inherit; color:inherit; background:#fff; border:0; border-bottom:1px solid var(--line); padding:12px 2px; min-height:64px; cursor:pointer }
-  .shaDue b{ font-size:18px; line-height:1.35 } .shaDue small{ grid-column:1; font-size:15px; color:var(--sub) }
-  .shaDue em{ grid-row:1/3; grid-column:2; font-style:normal; font-weight:800; font-size:18px; border-radius:8px; padding:6px 12px; white-space:nowrap; background:#FBE9C9; color:#6B3C00 } .shaDue em.ng{ background:#B42318; color:#fff }
-  .shaState{ border-left:0; border:2px solid var(--line-s); border-radius:10px; padding:12px 14px; margin:0 0 14px; background:var(--head-bg) } .shaState.ng{ background:#FFF3E0; border-color:#D98A1F } .shaState b{ display:block; font-size:17px } .shaState .wpBtn{ margin-top:10px }
-  .shaAdm{ margin-top:18px; border-top:1px solid var(--line); padding-top:14px } .shaAdm .wpBtn{ min-height:48px; font-size:15px }
-  .shaApp .an{ font-size:15px; letter-spacing:-.04em; white-space:nowrap } .wpBtn{ font-size:16px; min-height:48px }
-  .shaInp{ width:100%; min-height:48px; padding:10px 12px; border:1px solid var(--line-s); border-radius:8px }
-  /* 右上の「一覧に戻る」が出ているときは、同じ行き先のボタンを重ねて出さない */
-  body:has(#a11yHome) .appHead a{ display:none }
-  #a11yBox button{ border-color:var(--title) !important; color:var(--title) !important } #a11yBox button[aria-pressed=true]{ background:var(--title) !important; color:#fff !important }
   @media(max-width:480px){ main{ padding:10px 8px 30px } #shaBody{ padding:10px } .appHead b{ font-size:18px } }
 </style>
 </head>
@@ -443,11 +431,11 @@ function shaDays(ymd){                                   // 満了日までの�
 }
 function shaBadge(days, k){
   const W = k ? shaWarn()[k] : 90;
-  if(days===null) return {cls:'', txt:'未登録', color:'#5F6A55'};
-  if(days < 0)   return {cls:'ng', txt:`${-days}日超過`, color:'#B42318'};
-  if(days <= Math.min(30,W)) return {cls:'ng', txt:`あと${days}日`,  color:'#B42318'};
-  if(days <= W) return {cls:'warn', txt:`あと${days}日`, color:'#92400E'};
-  return {cls:'ok', txt:`あと${days}日`, color:'#2F6B3A'};
+  if(days===null) return {cls:'', txt:'未登録', color:'#9aa38c'};
+  if(days < 0)   return {cls:'ng', txt:`${-days}日超過`, color:'#d0503f'};
+  if(days <= Math.min(30,W)) return {cls:'ng', txt:`あと${days}日`,  color:'#d0503f'};
+  if(days <= W) return {cls:'warn', txt:`あと${days}日`, color:'#c99a2e'};
+  return {cls:'ok', txt:`あと${days}日`, color:'#3a9d5d'};
 }
 function shaFmt(ymd){
   if(!ymd) return '—';
@@ -831,7 +819,6 @@ async function shaPhotoGC(){                            // どの車両にも使
   (sharyouData||[]).forEach(v=>(v.photos||[]).forEach(ph=>used.add(ph.id)));
   (shaReadLocal()||[]).forEach(v=>(v.photos||[]).forEach(ph=>used.add(ph.id)));
   Object.values(shaPhotoMap()).forEach(a=>(a||[]).forEach(ph=>used.add(ph.id)));
-  ((shaTrash()||{}).list||[]).forEach(v=>(v.photos||[]).forEach(ph=>used.add(ph.id)));   // 元にもどせるように、消した車の写真も残す
   await aiosFileGC(['v'], used);
 }
 // カメラで撮る（カメラが使えない端末は、写真を選ぶ画面に切り替えます）
@@ -1017,6 +1004,7 @@ const SHA_APPS = [
   {k:'repair', n:'点検・修理',   ic:'🔧'},
   {k:'album',  n:'写真アルバム', ic:'🖼'},
   {k:'cal',    n:'期限カレンダー', ic:'📅'},
+  {k:'link',   n:'連携',         ic:'⚙'},
 ];
 // お知らせ日数以内（過ぎたものも含む）の件数。画面のバッジ・アプリのアイコンのバッジ・タブの題名に使います
 function shaAlertCount(){
@@ -1033,31 +1021,6 @@ function shaAppBadge(){
     document.title = (n>0?`(${n}) `:'') + '車両｜おりーぶ庵';
   }catch(e){}
 }
-// つながりの状態：未接続／つながっているが0台／読み込めない、を分けて出します
-let shaConn='';                                            // '' | 'busy' | 'ok' | 'ng'
-function shaStateHtml(){
-  const on=shaGasOn(), n=shaCars().length, c=shaGasCache(), at=c&&c.at?new Date(c.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
-  if(!on && !n) return `<div class="shaState"><b>車両管理表と、まだつながっていません</b>この端末では、車両の一覧を見られません。管理者から「つなぐ用リンク」をもらってください。<br><button class="wpBtn primary" data-adm="1">つなぐ（管理者）</button></div>`;
-  if(!on) return `<div class="shaState"><b>この端末の中だけの記録です（${n}台）</b>車両管理表とはつながっていないので、ほかの端末には出ません。</div>`;
-  if(shaConn==='ng') return `<div class="shaState ng"><b>車両管理表を読めませんでした</b>${at?`前に読んだ内容（${at}）を出しています。`:'まだ一度も読めていません。'}電波を確かめて、もう一度読んでください。<br><button class="wpBtn primary" data-reload="1">もう一度読む</button></div>`;
-  if(!n && shaConn!=='busy') return `<div class="shaState"><b>つながっています。車両は0台です</b>車両管理表に、まだ車が入っていません。</div>`;
-  return '';
-}
-function shaDueList(){
-  const W=shaWarn(), a=[];
-  shaCars().forEach((v,i)=>shaLimitsFor(v).forEach(([k,label])=>{ const dt=shaLimitDate(v,k), d=shaDays(dt); if(d!==null&&d<=W[k]) a.push({d,dt,label,car:shaCarLabel(v),no:v.no||'',i}); }));
-  shaRecs('aiosShaRepairV1').forEach(x=>{ const d=shaDays(x.next); if(d!==null&&d<=W.next) a.push({d,dt:x.next,label:'次の'+(x.kind||'点検'),car:shaRecCar(x),no:'',rep:1}); });
-  return a.sort((x,y)=>x.d-y.d);
-}
-let shaDueAll=false;
-function shaTopHtml(){
-  const cars=shaCars().length, due=shaDueList(), c=shaGasCache();
-  if(!cars) return shaStateHtml();
-  const show=shaDueAll?due:due.slice(0,4), st=shaConn==='busy'?'読み込み中…':shaGasOn()&&c&&c.at?`車両${cars}台　${new Date(c.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}に読み込み`:`車両${cars}台`;
-  return shaStateHtml()+`<div class="shaTop"><h2>${due.length?`期限が近いもの　${due.length}件`:'期限が近い車は、ありません'}</h2><div class="st">${st}</div>
-    ${show.map(x=>`<button class="shaDue" ${x.rep?'data-rep="1"':`data-car="${x.i}"`}><b>${hkEsc(x.car)}　${hkEsc(x.label)}</b><small>${shaFmt(x.dt)}${x.no?'　'+hkEsc(x.no):''}</small><em class="${x.d<=30?'ng':''}">${x.d<0?-x.d+'日すぎ':x.d===0?'今日まで':'あと'+x.d+'日'}</em></button>`).join('')}
-    ${due.length>4?`<button class="wpBtn" id="shaDueMore" style="margin-top:10px">${shaDueAll?'少なくする':'ほか'+(due.length-4)+'件も見る'}</button>`:''}</div>`;
-}
 function shaBadges(){
   const cars=shaCars(); const A=shaAlertCount(), lim=A.lim, rep=A.rep;
   const photos=cars.reduce((n,v)=>n+(v.photos||[]).length,0);
@@ -1069,18 +1032,12 @@ function shaFolder(){
   shaSetHash('');
   if(sharyouData) shaPersist();                 // 内部番号のない車に番号を付けておく
   const bd=shaBadges(); shaAppBadge();
-  b.innerHTML = shaTopHtml()+`<div class="shaApps">${SHA_APPS.map(a=>{
+  b.innerHTML = `<div class="shaApps">${SHA_APPS.map(a=>{
       const x=bd[a.k];
       return `<button class="shaApp" data-app="${a.k}" aria-label="${a.n}${x?'（'+x.t+'）':''}">
         <span class="ai" aria-hidden="true">${a.ic}</span>
         ${x?`<span class="ab${x.red?'':' gray'}">${hkEsc(x.t)}</span>`:''}
-        <span class="an">${a.n}</span></button>`; }).join('')}</div>
-    <div class="shaAdm"><button class="wpBtn" data-adm="1">⚙ 管理者の設定</button></div>`;
-  b.querySelectorAll('[data-adm]').forEach(x=>x.addEventListener('click',()=>shaOpenApp('link')));
-  b.querySelectorAll('[data-car]').forEach(x=>x.addEventListener('click',()=>{ shaRenderList(); shaRenderDetail(+x.dataset.car); window.scrollTo(0,0); }));
-  b.querySelectorAll('[data-rep]').forEach(x=>x.addEventListener('click',()=>shaOpenApp('repair')));
-  b.querySelectorAll('[data-reload]').forEach(x=>x.addEventListener('click',()=>shaLoad()));
-  const mo=document.getElementById('shaDueMore'); if(mo) mo.addEventListener('click',()=>{ shaDueAll=!shaDueAll; shaFolder(); });
+        <span class="an">${a.n}</span></button>`; }).join('')}</div>`;
   b.querySelectorAll('[data-app]').forEach(el=>el.addEventListener('click',()=>shaOpenApp(el.dataset.app)));
 }
 function shaOpenApp(k){
@@ -1540,42 +1497,8 @@ function shaRerender(){
   if(document.getElementById('shaLAdd')) return shaLogRender();
   if(document.getElementById('shaCP')) return shaCalRender();
 }
-/* 管理者の設定に入る前の確認：つながっている端末では、連携の合言葉をもう一度入れてもらいます
-   （押しまちがいと、ほかの職員が設定を変えるのを防ぐためです。車両管理表そのものの守りは、GASの合言葉で行います） */
-let shaAdminOk=false;
-function shaAdminGate(msg,draft){
-  const b=document.getElementById('shaBody');
-  b.innerHTML=`${shaFoldBtn()}<h2 style="font-size:20px; margin:4px 0">管理者の設定</h2><p style="margin:0 0 12px">連携の合言葉を入れると、設定を開けます。</p>
-    <form id="shaAdmF"><label for="shaAdmK" style="font-weight:700">連携の合言葉</label><input class="shaInp" id="shaAdmK" type="password" autocomplete="off"><p id="shaAdmM" role="alert" style="color:#B42318; font-weight:700; min-height:24px; margin:6px 0"></p><button class="wpBtn primary" type="submit" style="width:100%">開く</button></form>`;
-  shaFoldBind();
-  document.getElementById('shaAdmF').addEventListener('submit',e=>{ e.preventDefault(); const g=shaGas()||{};
-    if(document.getElementById('shaAdmK').value===g.key){ shaAdminOk=true; shaLinkRender(msg,draft); } else document.getElementById('shaAdmM').textContent='合言葉が違います。分からないときは管理者に聞いてください。'; });
-}
-/* この端末の車両を消す：控えを残すので、あとで元にもどせます */
-const SHA_TRASH='aiosSharyouTrashV1';
-function shaTrash(){ try{ return JSON.parse(localStorage.getItem(SHA_TRASH)||'null'); }catch(e){ return null; } }
-function shaWipeHtml(){
-  if(shaGasOn()) return '';
-  const n=(shaReadLocal()||[]).length, t=shaTrash();
-  if(!n && !t) return '';
-  return `<div class="shaAdm"><b style="font-size:17px">この端末の車両の記録</b>
-    ${t?`<div class="shaState" style="margin-top:8px"><b>前に消した${t.list.length}台を、元にもどせます</b>${new Date(t.at).toLocaleString('ja-JP')}に消した分です。<br><button class="wpBtn primary" id="shaUndo">元にもどす</button></div>`:''}
-    ${n?`<details style="margin-top:8px"><summary style="min-height:44px; cursor:pointer; color:#B42318; font-weight:700">この端末の${n}台を消す</summary>
-      <p style="margin:6px 0">間違いを防ぐため、下に「消す」と入れてください。消したあとも、元にもどせます。</p>
-      <input class="shaInp" id="shaWipeT" placeholder="消す" autocomplete="off"><button class="wpBtn" id="shaWipeB" disabled style="margin-top:8px; color:#B42318; border-color:#B42318">この端末の${n}台を消す</button></details>`:''}</div>`;
-}
-function shaWipeBind(){
-  const t=document.getElementById('shaWipeT'), b=document.getElementById('shaWipeB'), u=document.getElementById('shaUndo');
-  if(t&&b){ t.addEventListener('input',()=>{ b.disabled=t.value.trim()!=='消す'; });
-    b.addEventListener('click', async ()=>{ if(t.value.trim()!=='消す') return; const list=shaReadLocal()||[];
-      try{ localStorage.setItem(SHA_TRASH, JSON.stringify({at:Date.now(), list})); if(((shaTrash()||{}).list||[]).length!==list.length) throw 0; }catch(e){ alert('控えを残せなかったので、消すのをやめました。'); return; }
-      sharyouData=[]; await shaPersist(); shaLinkRender('この端末の'+list.length+'台を消しました。下の「元にもどす」で、もどせます。'); }); }
-  if(u) u.addEventListener('click', async ()=>{ const x=shaTrash(); if(!x) return; if((shaReadLocal()||[]).length){ alert('今の記録が残っているため、もどせません。'); return; }
-    sharyouData=x.list; await shaPersist(); localStorage.removeItem(SHA_TRASH); shaLinkRender(x.list.length+'台を元にもどしました。'); });
-}
 // 連携の設定（⚙）
 function shaLinkRender(msg, draft){
-  if(shaGasOn() && !shaAdminOk) return shaAdminGate(msg,draft);
   const b=document.getElementById('shaBody'); const g=draft||shaGas()||{}; const c=shaGasCache(), on=shaGasOn();
   const box='style="width:100%; padding:10px; border:1px solid #cfd6de; border-radius:8px; font-size:16px; box-sizing:border-box"';
   b.innerHTML = `${shaFoldBtn()}
@@ -1618,8 +1541,8 @@ function shaLinkRender(msg, draft){
           <input type="number" min="1" max="365" inputmode="numeric" data-warn="${k}" value="${shaWarn()[k]}" style="width:100%; padding:8px; border:1px solid #cfd6de; border-radius:8px; font-size:16px; box-sizing:border-box"></label>`).join('')}
       </div>
       <div class="calBar" style="margin-top:10px"><button class="wpBtn primary" id="shaWarnSave">保存</button><button class="wpBtn" id="shaWarnReset">もとにもどす</button></div>
-    </div>${shaWipeHtml()}`;
-  shaFoldBind(); shaLinkBind(on); shaDriveBind(); shaWipeBind();
+    </div>`;
+  shaFoldBind(); shaLinkBind(on); shaDriveBind();
   document.getElementById('shaWarnSave').addEventListener('click',()=>{
     const o={}; b.querySelectorAll('[data-warn]').forEach(x=>{ const n=Number(x.value); if(Number.isFinite(n)&&n>=1&&n<=365) o[x.dataset.warn]=Math.round(n); });
     try{ localStorage.setItem('aiosShaWarnV1', JSON.stringify(o)); }catch(e){}
@@ -1679,9 +1602,9 @@ function shaRenderList(){
     const cells = shaLimitsFor(v).map(([k,label])=>{
       const dt=shaLimitDate(v,k), d=shaDays(dt), bg=shaBadge(d,k);
       return `<div style="flex:1; min-width:118px">
-        <div style="font-size:14px; color:var(--sub)">${label}</div>
-        <div style="font-size:16px">${shaFmt(dt)}</div>
-        <span style="display:inline-block; font-size:14px; font-weight:700; color:#fff; background:${bg.color}; border-radius:999px; padding:1px 8px; margin-top:2px">${bg.txt}</span>
+        <div style="font-size:10px; color:#7a8b80">${label}</div>
+        <div style="font-size:12px">${shaFmt(dt)}</div>
+        <span style="display:inline-block; font-size:10px; color:#fff; background:${bg.color}; border-radius:999px; padding:1px 8px; margin-top:2px">${bg.txt}</span>
       </div>`;
     }).join('');
     const ph0=(v.photos||[])[0];
@@ -1690,12 +1613,12 @@ function shaRenderList(){
         ${ph0?`<img data-ph="${ph0.id}" data-detail="${v._i}" alt="${hkEsc(v.name||'車')}の写真" title="写真${(v.photos||[]).length}枚"
            style="width:72px; height:54px; object-fit:cover; border-radius:8px; background:#eef2f6; cursor:pointer; align-self:center">`:''}
         <b data-detail="${v._i}" title="押すと詳しい内容が出ます"
-           style="font-size:19px; color:var(--title); cursor:pointer; text-decoration:underline; text-decoration-color:#c3d3c0; text-underline-offset:3px">${hkEsc(v.name||'（車名なし）')}</b>
-        <span data-detail="${v._i}" style="font-size:16px; color:var(--sub); cursor:pointer">${hkEsc(v.no||'')}</span>
-        ${v.belong?`<span style="font-size:14px; background:var(--olive); color:#fff; border-radius:999px; padding:2px 9px">${hkEsc(v.belong)}</span>`:''}
-        ${v.staff?`<span style="font-size:15px; color:var(--sub)">担当：${hkEsc(v.staff)}</span>`:''}
+           style="font-size:14.5px; color:#1f3a28; cursor:pointer; text-decoration:underline; text-decoration-color:#c3d3c0; text-underline-offset:3px">${hkEsc(v.name||'（車名なし）')}</b>
+        <span data-detail="${v._i}" style="font-size:12px; color:#455038; cursor:pointer">${hkEsc(v.no||'')}</span>
+        ${v.belong?`<span style="font-size:10.5px; background:var(--olive); color:#fff; border-radius:999px; padding:2px 9px">${hkEsc(v.belong)}</span>`:''}
+        ${v.staff?`<span style="font-size:11px; color:#7a8b80">担当：${hkEsc(v.staff)}</span>`:''}
         <span class="grow" style="flex:1"></span>
-        <button class="wpBtn" data-edit="${v._i}" >編集</button>
+        <button class="wpBtn" data-edit="${v._i}" style="font-size:11px; padding:3px 9px">編集</button>
       </div>
       <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:7px">${cells}</div>
     </div>`;
@@ -1708,6 +1631,7 @@ function shaRenderList(){
       ${list.length ? `<button class="wpBtn" id="shaPrint">🖨 印刷</button>
       <button class="wpBtn" id="shaSaveX" title="車両台帳をExcelで保存します（保存先フォルダを設定していればそこへ）">💾 保存</button>` : ''}
       <span class="grow" style="flex:1"></span>
+      ${shaGasOn()?'':`<button class="wpBtn" id="shaClear" style="font-size:11px; color:#d0503f; border-color:#e6b3ab">🗑 全部消す</button>`}
       <input type="file" id="shaFile" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12" hidden>
     </div>
     ${alerts.length ? `<div class="wpNote" style="background:#fdf3f3; border-color:#e6b3ab; margin-bottom:10px">
@@ -1721,6 +1645,11 @@ function shaRenderList(){
   document.getElementById('shaAdd').addEventListener('click', ()=>shaRenderForm(-1));
   b.querySelectorAll('[data-edit]').forEach(btn=>btn.addEventListener('click',()=>shaRenderForm(+btn.dataset.edit)));
   b.querySelectorAll('[data-detail]').forEach(el=>el.addEventListener('click',()=>shaRenderDetail(+el.dataset.detail)));
+  const clr=document.getElementById('shaClear');
+  if(clr) clr.addEventListener('click', async ()=>{
+    if(!confirm('登録した車両データを'+aiosThis()+'からすべて消します。よろしいですか？')) return;
+    sharyouData=[]; await shaPersist(); shaRenderList();
+  });
   const tl=document.getElementById('shaToLink'); if(tl) tl.addEventListener('click',()=>shaLinkRender());
   const imp=document.getElementById('shaImport');
   if(imp) imp.addEventListener('click',()=>document.getElementById('shaFile').click());
@@ -2112,16 +2041,15 @@ function shaSetHash(k){
   if(decodeURIComponent(location.hash)!==want) history.replaceState(null, '', location.pathname+location.search+want);
 }
 function shaHashApp(){ let h=''; try{ h=decodeURIComponent((location.hash||'').slice(1)); }catch(e){} return SHA_HASH[h]||''; }
-function shaLoad(){ shaConn='busy'; shaRerender(); return shaGasRefresh().then(()=>{ shaConn='ok'; shaRerender(); }).catch(()=>{ shaConn='ng'; shaRerender(); }); }
 function shaStart(){
   const linked = shaLinkTake();                       // つなぐ用リンクで開いたとき（URLからはすぐ消します）
   const first = shaHashApp();                         // 先に読む（フォルダーを出すとURLが戻るため）
   if(shaGasOn()) sharyouData=null;
   shaRender(shaFolder);
   if(first) shaOpenApp(first);
-  if(shaGasOn()){ shaConn='busy'; shaRerender(); }
-  if(shaGasOn()) shaGasRefresh().then(()=>{ shaConn='ok'; shaRerender(); if(linked) banner(`🔗 車両管理表とつながりました（車両${(sharyouData||[]).length}台）`); })
-    .catch(()=>{ shaConn='ng'; shaRerender(); if(linked) banner('⚠ つなぐ用リンクで、車両管理表につながりませんでした（リンクが古いかもしれません）'); });
+  if(shaGasOn()) shaGasRefresh().then(()=>{ shaRerender(); if(linked) banner(`🔗 車両管理表とつながりました（車両${(sharyouData||[]).length}台）`); })
+    .catch(()=>banner(linked ? '⚠ つなぐ用リンクで、車両管理表につながりませんでした（リンクが古いかもしれません）'
+                             : '⚠ 車両管理表につながりませんでした（前回読み込んだ内容を表示しています）'));
 }
 window.addEventListener('hashchange', ()=>{
   if(shaLinkTake()){ sharyouData=null; shaFolder();
